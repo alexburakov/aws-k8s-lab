@@ -31,3 +31,13 @@ grafana:
     ingressClassName: nginx
     hosts:
       - grafana.lab
+
+kubeEtcd:
+  enabled: true
+  endpoints:
+    - 10.42.1.10
+  service:
+    port: 2381
+    targetPort: 2381
+  serviceMonitor:
+    scheme: http

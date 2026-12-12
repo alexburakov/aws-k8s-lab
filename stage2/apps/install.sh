@@ -3,6 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export KUBECONFIG=${KUBECONFIG:-$HOME/lab/inventory/artifacts/admin.conf}
 
+# cert-manager is managed by Helm
+helm repo add jetstack https://charts.jetstack.io --force-update
+helm upgrade --install cert-manager jetstack/cert-manager \
+  --version v1.21.3 -n cert-manager --create-namespace \
+  -f cert-manager-values.yaml --wait --timeout=4m
+
 helm upgrade --install podinfo oci://ghcr.io/stefanprodan/charts/podinfo --version 6.17.0 \
   -n podinfo --create-namespace -f podinfo-values.yaml
 

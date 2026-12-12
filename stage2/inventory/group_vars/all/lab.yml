@@ -5,7 +5,13 @@ metrics_server_enabled: true
 local_path_provisioner_enabled: true
 ingress_nginx_enabled: true
 ingress_nginx_host_network: true
-cert_manager_enabled: true
+cert_manager_enabled: false
 
 kubeconfig_localhost: true
 kubectl_localhost: true
+
+kube_proxy_metrics_bind_address: "0.0.0.0:10249"
+
+etcd_metrics_port: 2381
+
+kube_proxy_mode: nftables

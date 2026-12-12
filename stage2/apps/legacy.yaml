@@ -1,0 +1,162 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: legacy
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: legacy-docs
+  namespace: legacy
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels: {app: legacy-docs}
+  template:
+    metadata:
+      labels: {app: legacy-docs}
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: legacy-docs
+              topologyKey: kubernetes.io/hostname
+      initContainers:
+        - name: fetch-site
+          image: alpine/git:v2.52.0
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              git clone --quiet --no-checkout https://github.com/octocat/Spoon-Knife.git /tmp/spoon-knife
+              git -C /tmp/spoon-knife archive --output=/tmp/site.tar d0dd1f61b33d64e29d8bc1372a94ef6a2fee76a9
+              tar -xf /tmp/site.tar -C /site
+              test -s /site/index.html
+          volumeMounts:
+            - name: site
+              mountPath: /site
+      containers:
+        - name: nginx
+          image: nginx:1.27
+          ports: [{containerPort: 80}]
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+          volumeMounts:
+            - name: site
+              mountPath: /usr/share/nginx/html
+              readOnly: true
+      volumes:
+        - name: site
+          emptyDir: {}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: legacy-docs
+  namespace: legacy
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: legacy-docs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: legacy-docs
+  namespace: legacy
+spec:
+  selector: {app: legacy-docs}
+  ports: [{port: 80, targetPort: 80}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: legacy-docs
+  namespace: legacy
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: docs.lab
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: legacy-docs
+                port: {number: 80}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: legacy-api
+  namespace: legacy
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: legacy-api}
+  template:
+    metadata:
+      labels: {app: legacy-api}
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: {app: legacy-api}
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: api
+          image: hashicorp/http-echo:1.0.0
+          args: ["-text=legacy-api", "-listen=:5678"]
+          ports: [{containerPort: 5678}]
+          readinessProbe:
+            httpGet: {path: /, port: 5678}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: legacy-api
+  namespace: legacy
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: legacy-api}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: legacy-api
+  namespace: legacy
+spec:
+  selector: {app: legacy-api}
+  ports: [{port: 80, targetPort: 5678}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: legacy-api
+  namespace: legacy
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: api.lab
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: legacy-api
+                port: {number: 80}
